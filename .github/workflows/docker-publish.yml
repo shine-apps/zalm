@@ -13,9 +13,17 @@
 #   PR              → pr-<编号>、sha-<short-sha>（仅构建，不推送）
 #   v1.2.3 标签     → 1.2.3、1.2、sha-<short-sha>、latest（若标签指向默认分支则带 latest）
 #
-# 可选仓库 Secrets：
-#   SLACK_WEBHOOK_URL  Slack 兼容的 incoming-webhook 地址（不配置则跳过外部通知，
-#                      GitHub 仍会按账号通知设置发送构建失败邮件）
+# 可选仓库配置（Variables + Secrets 混合）：
+#   SLACK_WEBHOOK_URL           [Secret] Slack 兼容的 incoming-webhook 地址（不配置则跳过外部通知，
+#                                    GitHub 仍会按账号通知设置发送构建失败邮件）
+#
+#   —— 以下配置齐全后，会同时向第三方镜像仓库（Docker Hub / 阿里云 ACR / 腾讯云 TCR / Harbor 等）
+#      推送一份相同标签的镜像；任一必填项缺失则跳过第三方推送 ——
+#   THIRD_PARTY_REGISTRY        [Variable] 第三方仓库地址（如 docker.io、registry.cn-hangzhou.aliyuncs.com）
+#   THIRD_PARTY_NAMESPACE       [Variable] 可选。镜像命名空间 / 项目名；默认使用仓库 owner
+#   THIRD_PARTY_IMAGE_NAME      [Variable] 可选。镜像仓库名；默认使用仓库名（owner/repo 中的 repo 段）
+#   THIRD_PARTY_USERNAME        [Secret]   第三方仓库登录用户名
+#   THIRD_PARTY_PASSWORD        [Secret]   第三方仓库登录密码 / Access Token
 
 name: Build and Push Docker Image
 
@@ -64,6 +72,21 @@ jobs:
         id: img
         run: echo "name=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
+      # 推导第三方镜像地址。仅当 registry variable + 账号密码 secret 齐全且非 PR 时才产出 name
+      - name: Derive third-party image name
+        id: tp-img
+        if: |
+          github.event_name != 'pull_request'
+          && vars.THIRD_PARTY_REGISTRY != ''
+          && secrets.THIRD_PARTY_USERNAME != ''
+          && secrets.THIRD_PARTY_PASSWORD != ''
+        run: |
+          NS="${{ vars.THIRD_PARTY_NAMESPACE }}"
+          [ -z "$NS" ] && NS="$GITHUB_REPOSITORY_OWNER"
+          NAME="${{ vars.THIRD_PARTY_IMAGE_NAME }}"
+          [ -z "$NAME" ] && NAME="${GITHUB_REPOSITORY#*/}"
+          echo "name=${{ vars.THIRD_PARTY_REGISTRY }}/${NS,,}/${NAME,,}" >> "$GITHUB_OUTPUT"
+
       # PR 来自 fork 时无 packages:write，且 PR 只做构建校验，故仅在非 PR 时登录
       - name: Log in to container registry
         if: github.event_name != 'pull_request'
@@ -72,6 +95,15 @@ jobs:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 登录第三方镜像仓库（Docker Hub / ACR / TCR / Harbor 等）。仅当推导成功时执行
+      - name: Log in to third-party registry
+        if: steps.tp-img.outputs.name != ''
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ vars.THIRD_PARTY_REGISTRY }}
+          username: ${{ secrets.THIRD_PARTY_USERNAME }}
+          password: ${{ secrets.THIRD_PARTY_PASSWORD }}
 
       - name: Extract Docker metadata (tags, labels)
         id: meta
@@ -86,6 +118,20 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
 
+      # 第三方仓库复用同一套标签规则，生成带各自 registry 前缀的完整镜像名
+      - name: Extract third-party Docker metadata (tags)
+        id: tp-meta
+        if: steps.tp-img.outputs.name != ''
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.tp-img.outputs.name }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
       - name: Build and push Docker image
         id: build
         uses: docker/build-push-action@v6
@@ -94,7 +140,10 @@ jobs:
           file: ./Dockerfile
           # 默认 target（runner）：内含后端 Nuxt 服务与 public/h5 下的 H5 静态应用
           push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
+          # 多 registry 推送：同一构建产物同时推 ghcr.io 和第三方仓库
+          tags: |
+            ${{ steps.meta.outputs.tags }}
+            ${{ steps.tp-meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           # GHA 远端缓存：命中 Dockerfile 各阶段层（含 bun install），显著缩短构建时间
           cache-from: type=gha
@@ -129,13 +178,31 @@ jobs:
           {
             echo "## :white_check_mark: Docker 镜像构建成功"
             echo ""
-            echo "- 镜像: \`${{ steps.img.outputs.name }}\`"
-            echo "- 事件: \`${GITHUB_EVENT_NAME}\` 引用: \`${GITHUB_REF}\`"
-            echo "- 提交: \`${GITHUB_SHA}\`"
+            echo "**ghcr.io 镜像**"
+            echo "- 地址: \`${{ steps.img.outputs.name }}\`"
             echo "- Digest: \`${{ steps.build.outputs.digest }}\`"
             echo "- 标签:"
             echo '```'
             echo "${{ steps.meta.outputs.tags }}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -n "${{ steps.tp-img.outputs.name }}" ]; then
+            {
+              echo ""
+              echo "**第三方镜像**"
+              echo "- 地址: \`${{ steps.tp-img.outputs.name }}\`"
+              echo "- 标签:"
+              echo '```'
+              echo "${{ steps.tp-meta.outputs.tags }}"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          {
+            echo ""
+            echo "- 事件: \`${GITHUB_EVENT_NAME}\` 引用: \`${GITHUB_REF}\`"
+            echo "- 提交: \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
           echo "::notice::Docker 镜像构建成功：${{ steps.img.outputs.name }} (${{ steps.build.outputs.digest }})"
