@@ -72,15 +72,21 @@ jobs:
         id: img
         run: echo "name=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
-      # 推导第三方镜像地址。仅当 registry variable + 账号密码 secret 齐全且非 PR 时才产出 name
+      # 推导第三方镜像地址。secrets 不可在 if: 条件里引用，故把账号密码校验放到脚本内部
       - name: Derive third-party image name
         id: tp-img
         if: |
           github.event_name != 'pull_request'
           && vars.THIRD_PARTY_REGISTRY != ''
-          && secrets.THIRD_PARTY_USERNAME != ''
-          && secrets.THIRD_PARTY_PASSWORD != ''
+        env:
+          TP_USER: ${{ secrets.THIRD_PARTY_USERNAME }}
+          TP_PASS: ${{ secrets.THIRD_PARTY_PASSWORD }}
         run: |
+          # 账号密码缺失则静默跳过，后续依赖 steps.tp-img.outputs.name 的步骤自然被 if: 排除
+          if [ -z "$TP_USER" ] || [ -z "$TP_PASS" ]; then
+            echo "::notice::THIRD_PARTY_USERNAME / THIRD_PARTY_PASSWORD 未配置，跳过第三方镜像推送"
+            exit 0
+          fi
           NS="${{ vars.THIRD_PARTY_NAMESPACE }}"
           [ -z "$NS" ] && NS="$GITHUB_REPOSITORY_OWNER"
           NAME="${{ vars.THIRD_PARTY_IMAGE_NAME }}"
