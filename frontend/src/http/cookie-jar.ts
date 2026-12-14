@@ -8,8 +8,12 @@
  */
 
 const STORAGE_KEY = 'auth-cookies'
-/** 只持久化 Better Auth 自己写入的 Cookie，避免污染/膨胀本地存储。 */
-const COOKIE_NAME_ALLOWLIST = /^better-auth(?:[.-]|$)/
+/**
+ * 只持久化 Better Auth 自己写入的 Cookie。
+ * Better Auth 会根据 advanced.useSecureCookies 动态加 __Secure- 或 __Host- 前缀，
+ * 所以匹配规则必须跳过前缀再校验，避免 https/生产环境被误过滤。
+ */
+const COOKIE_NAME_ALLOWLIST = /^(?:__(?:Secure|Host)-)?better-auth(?:[.-]|$)/
 
 interface StoredCookie {
   name: string
@@ -79,20 +83,48 @@ function parseSetCookie(chunk: string): StoredCookie | null {
 }
 
 export const cookieJar = {
-  /** 从 uni.request 响应头中提取并合并 Set-Cookie。 */
-  saveFromResponseHeaders(headers: HeaderBag) {
-    if (!headers)
-      return
+  /**
+   * 从响应中提取并合并 Cookie。
+   * 三路来源全部收集后统一解析：
+   *  1. headers      — uni.request 响应 header 对象（微信小程序会把 set-cookie 剥离出去，多数为空）
+   *  2. cookies      — res.cookies 字符串数组（基础库 ≥ 2.10.0，真机旧版可能为空）
+   *  3. rawHeaders   — onHeadersReceived 回调捕获的原始响应头（最可靠，基础库无关）
+   */
+  saveFromResponse(headers: HeaderBag, cookies?: string[], rawHeaders?: HeaderBag) {
     const rawChunks: string[] = []
-    for (const [key, val] of Object.entries(headers)) {
-      if (key.toLowerCase() !== 'set-cookie' || val == null)
+
+    // 1. header bag 里的 set-cookie（可能已被微信剥离，但其他平台可能有）
+    for (const bag of [headers, rawHeaders]) {
+      if (!bag)
         continue
-      if (Array.isArray(val))
-        rawChunks.push(...val)
-      else rawChunks.push(...splitSetCookieHeader(String(val)))
+      for (const [key, val] of Object.entries(bag)) {
+        if (key.toLowerCase() !== 'set-cookie' || val == null)
+          continue
+        if (Array.isArray(val))
+          rawChunks.push(...val)
+        else
+          rawChunks.push(...splitSetCookieHeader(String(val)))
+      }
     }
-    if (!rawChunks.length)
+
+    // 2. res.cookies 数组（微信小程序基础库 2.10.0+）
+    if (Array.isArray(cookies)) {
+      rawChunks.push(...cookies)
+    }
+
+    // eslint-disable-next-line no-console
+    console.log('[cookie-jar] saveFromResponse', {
+      headerKeys: headers ? Object.keys(headers) : [],
+      rawHeaderKeys: rawHeaders ? Object.keys(rawHeaders) : [],
+      cookies,
+      rawChunks,
+    })
+
+    if (!rawChunks.length) {
+      // eslint-disable-next-line no-console
+      console.warn('[cookie-jar] 三条通路均未提取到 Set-Cookie，请检查：后端是否返回了 Set-Cookie；onHeadersReceived 是否 hook 成功')
       return
+    }
 
     const now = Date.now()
     const merged = new Map<string, StoredCookie>()
@@ -100,15 +132,22 @@ export const cookieJar = {
       if (!c.expiresAt || c.expiresAt > now)
         merged.set(c.name, c)
     }
+    const accepted: string[] = []
+    const rejected: string[] = []
     for (const chunk of rawChunks) {
       const parsed = parseSetCookie(chunk)
-      if (!parsed)
+      if (!parsed) {
+        rejected.push(chunk.split(';')[0])
         continue
-      // value 为空且已过期：删除该 Cookie
+      }
+      accepted.push(parsed.name)
       if (parsed.expiresAt !== 0 && parsed.expiresAt <= now)
         merged.delete(parsed.name)
-      else merged.set(parsed.name, parsed)
+      else
+        merged.set(parsed.name, parsed)
     }
+    // eslint-disable-next-line no-console
+    console.log('[cookie-jar] 解析结果', { accepted, rejected, total: merged.size })
     writeAll(Array.from(merged.values()))
   },
 

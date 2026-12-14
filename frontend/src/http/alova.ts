@@ -31,7 +31,7 @@ export interface RequestMeta {
   rawEnvelope?: boolean
   /** 出错时是否自动 toast（默认 true）。 */
   toast?: boolean
-  /** 401 时是否跳过“清态并弹提示”（用于启动时静默探测会话）。 */
+  /** 401 时是否跳过"清态并弹提示"（用于启动时静默探测会话）。 */
   skipAuthRedirect?: boolean
   [key: string]: unknown
 }
@@ -63,21 +63,71 @@ function pickMessage(raw: unknown): string {
 }
 
 /**
+ * 非 H5 端 Cookie 捕获的三路兜底：
+ *   1. response.header['set-cookie'] —— 微信小程序会剥离，通常为空
+ *   2. response.cookies              —— 基础库 2.10.0+，真机旧版可能拿不到
+ *   3. lastRawHeaders (onHeadersReceived 捕获) —— 基础库 1.9.6+，最底层最可靠
+ *
+ * adapter-uniapp 已通过补丁暴露 taskInstance（dist 里加了 task 字段），
+ * 我们在这里 hook task.onHeadersReceived 把原始响应头存下来供 responded.onSuccess 读取。
+ */
+// #ifndef H5
+let lastRawHeaders: Record<string, string | string[]> | undefined
+const baseAdapter = AdapterUniapp()
+const originalRequestAdapter = baseAdapter.requestAdapter
+
+const requestAdapter = (elements: any, method: any) => {
+  const result = originalRequestAdapter(elements, method)
+  // adapter 补丁暴露了 task 字段，是 uni.request 返回的 RequestTask
+  const task = (result as any).task
+  if (task && typeof task.onHeadersReceived === 'function') {
+    // 每次请求都 hook，捕获原始响应头（基础库 ≥ 1.9.6 就支持）
+    task.onHeadersReceived((payload: any) => {
+      const headers = payload?.headers
+      if (headers && typeof headers === 'object') {
+        lastRawHeaders = headers
+        // eslint-disable-next-line no-console
+        console.log('[cookie-jar] onHeadersReceived 捕获到原始头', Object.keys(headers))
+      }
+    })
+  }
+  return result
+}
+// #endif
+
+// adapterCfg 把 AdapterUniapp() 返回的 statesHook / requestAdapter / l2Cache 统一起来，
+// createAlova 里通过 ...adapterCfg 展开，这样 vue-tsc 不处理 uni 条件编译时也看不到重复属性。
+let adapterCfg: { statesHook: any; requestAdapter: any; l2Cache: any }
+// #ifdef H5
+adapterCfg = {
+  statesHook: VueHook,
+  requestAdapter: AdapterUniapp().requestAdapter,
+  l2Cache: AdapterUniapp().l2Cache,
+}
+// #endif
+// #ifndef H5
+adapterCfg = {
+  statesHook: VueHook,
+  requestAdapter,
+  l2Cache: baseAdapter.l2Cache,
+}
+// #endif
+
+/**
  * alova 请求实例（Cookie 会话模式）。
  * - beforeRequest 不注入 Authorization，会话完全由 HttpOnly Cookie 承载；
  * - responded 解析后端统一结构，code !== 'OK' 抛错，HTTP 401 仅清态不跳转。
  */
 const alovaInstance = createAlova({
   baseURL,
-  ...AdapterUniapp(),
   timeout: 15000,
-  statesHook: VueHook,
   // 本工程所有接口随会话 Cookie 个性化（如 myRegistration），alova 默认 GET 缓存 5 分钟
   // 内存快照，会导致写操作后 load() 拿到旧数据（报名后按钮仍显示「立即报名」），同设备
   // 切换账号也会串视图。注意：cacheFor 必须在实例配置（Method 构造期）关闭——alova 在
   // sendRequest 中先读 cacheFor 查缓存、后执行 beforeRequest，在 beforeRequest 里改
   // method.config.cacheFor 对当次请求不生效。0 = 写入即过期，等于不缓存。
   cacheFor: { GET: 0 },
+  ...adapterCfg,
 
   beforeRequest(method) {
     // upload 走 multipart/form-data，Content-Type 需由 uni.uploadFile/浏览器自带 boundary，
@@ -103,8 +153,10 @@ const alovaInstance = createAlova({
       const meta = (config.meta ?? {}) as RequestMeta
 
       // #ifndef H5
-      // 小程序/App：落盘 Set-Cookie（登录下发、会话轮换都依赖此步）
-      cookieJar.saveFromResponseHeaders(response?.header)
+      // 小程序/App：三路兜底落盘 Cookie
+      cookieJar.saveFromResponse(response?.header, response?.cookies, lastRawHeaders)
+      // 用完清掉，下次请求会重新捕获
+      lastRawHeaders = undefined
       // #endif
 
       // 上传/下载请求原样返回，交由调用方处理
