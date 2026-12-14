@@ -156,9 +156,6 @@ async function onMenuSelect(key: string) {
             <view class="h-8 w-8 center rounded-full bg-hover text-sub" @click="openMenu">
               <view class="i-carbon-menu text-4" />
             </view>
-            <view class="h-8 w-8 center rounded-full bg-hover text-sub" @click="goMe">
-              <view class="i-carbon-user text-4" />
-            </view>
             <view class="h-8 w-8 center rounded-full bg-hover text-sub" @click="goNotifications">
               <view class="i-carbon-notification text-4" />
             </view>

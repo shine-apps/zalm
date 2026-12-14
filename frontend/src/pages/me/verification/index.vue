@@ -75,28 +75,28 @@ function applyFor(kind: VerificationKind) {
         <text
           v-if="data[kind]"
           class="rounded px-2 py-0.5 text-3"
-          :class="STATUS_META[data[kind]!.status].cls"
+          :class="STATUS_META[data[kind]?.status].cls"
         >
-          {{ STATUS_META[data[kind]!.status].label }}
+          {{ STATUS_META[data[kind]?.status].label }}
         </text>
       </view>
 
       <view
-        v-if="data[kind]?.status === 'rejected' && data[kind]!.rejectReason"
+        v-if="data[kind]?.status === 'rejected' && data[kind]?.rejectReason"
         class="mt-3 rounded bg-danger-soft px-3 py-2 text-3 text-danger"
       >
-        驳回原因：{{ data[kind]!.rejectReason }}
+        驳回原因：{{ data[kind]?.rejectReason }}
       </view>
 
       <view class="mt-3">
         <wd-button
-          v-if="!data[kind] || data[kind]!.status === 'rejected'"
+          v-if="!data[kind] || data[kind]?.status === 'rejected'"
           size="small"
           @click="applyFor(kind)"
         >
           {{ data[kind]?.status === 'rejected' ? '重新提交' : '去认证' }}
         </wd-button>
-        <wd-button v-else-if="data[kind]!.status === 'pending'" size="small" disabled>
+        <wd-button v-else-if="data[kind]?.status === 'pending'" size="small" disabled>
           等待审核
         </wd-button>
       </view>
