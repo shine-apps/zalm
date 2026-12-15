@@ -102,11 +102,11 @@ const menuGroups = computed<MeMenuItem[][]>(() => {
   const firstGroup: MeMenuItem[] = [
     { key: 'user-home', label: '个人主页', icon: 'i-carbon-user-avatar', url: '/pages/user-home/index' },
     { key: 'verification', label: '实名认证', icon: 'i-carbon-identification', url: '/pages/me/verification/index' },
-    { key: 'activities', label: '活动报名', icon: 'i-carbon-calendar', url: '/pages/activity/mine' },
-    { key: 'points-rank', label: '积分排行', icon: 'i-carbon-trophy', url: '/pages/points/index' },
+    { key: 'activities', label: '我的活动报名', icon: 'i-carbon-calendar', url: '/pages/activity/mine' },
     { key: 'points-ledger', label: '我的积分明细', icon: 'i-carbon-receipt', url: '/pages/points/ledger' },
     { key: 'follows', label: '我的关注', icon: 'i-carbon-user-follow', url: '/pages/follow/index' },
     { key: 'notifications', label: '消息通知', icon: 'i-carbon-notification', url: '/pages/notification/index', dot: notifStore.hasUnread },
+    { key: 'points-rank', label: '我的积分排行', icon: 'i-carbon-trophy', url: '/pages/points/index' },
   ]
   if (auth.isAdmin) {
     firstGroup.push({

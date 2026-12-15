@@ -136,11 +136,11 @@ async function onMenuSelect(key: string) {
       <!-- 导航栏：左侧操作区 + 右侧标题 -->
       <view class="h-44px flex items-center justify-between px-3">
         <view class="flex items-center gap-2">
-          <!-- tab 页：主页图标；非 tab 页：返回图标 -->
-          <view v-if="isTab" class="h-8 w-8 center rounded-full bg-hover text-sub" @click="goHome">
+          <!-- tab 页：无图标；非 tab 页：返回图标 -->
+          <!-- <view v-if="isTab" class="h-8 w-8 center rounded-full bg-hover text-sub" @click="goHome">
             <view class="i-carbon-home text-4" />
-          </view>
-          <view v-else class="h-8 w-8 center rounded-full bg-hover text-sub" @click="goBack">
+          </view> -->
+          <view v-if="!isTab" class="h-8 w-8 center rounded-full bg-hover text-sub" @click="goBack">
             <view class="i-carbon-arrow-left text-4" />
           </view>
 
@@ -179,6 +179,10 @@ async function onMenuSelect(key: string) {
       :menu-items="menuItems"
       @select="onMenuSelect"
     />
+
+    <!-- wot-ui 函数式组件全局实例：useDialog() 等 composable 依赖 provide/inject，
+         必须在组件树里挂载一次实际 DOM 组件才能显示。root-portal 保证浮层挂到页面根节点，不受布局层级影响。 -->
+    <wd-dialog root-portal />
   </view>
 </template>
 

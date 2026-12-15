@@ -1,9 +1,17 @@
 <script lang="ts" setup>
 import type { MediaItem } from '@/api/media'
+import type { CropResult } from '@/utils/img-crop'
 import { resolveMediaUrl, sendChangePhoneOtp } from '@/api/profile'
+import { useDialog } from '@wot-ui/ui'
 import { useAuthStore } from '@/store/auth'
 import { toLoginPage } from '@/utils/toLoginPage'
 import { maskPhoneNumber } from '@/utils/phone'
+import { readCroppedImage } from '@/utils/img-crop'
+
+/** img-cropper-popup 组件实例（easycom 运行时解析，需手动声明 expose 契约）。 */
+interface ImgCropperPopupInstance {
+  open: (src: string, aspectRatio?: string) => Promise<CropResult | null>
+}
 
 definePage({
   style: {
@@ -28,9 +36,12 @@ onShow(() => {
     toLoginPage({ mode: 'reLaunch' })
 })
 
-// —— 头像（复用通用媒体上传组件，直传 COS 后写入 image）——
-const avatarUploader = ref<{ trigger: () => void, reset: () => void } | null>(null)
+// —— 头像 ——
 const savingAvatar = ref(false)
+
+// #ifndef MP-WEIXIN
+// 复用通用媒体上传组件，直传 COS 后写入 image
+const avatarUploader = ref<{ trigger: () => void, reset: () => void } | null>(null)
 
 function chooseAvatar() {
   if (savingAvatar.value)
@@ -57,31 +68,93 @@ async function onAvatarChange(items: MediaItem[]) {
     avatarUploader.value?.reset()
   }
 }
+// #endif
+
+// #ifdef MP-WEIXIN
+/** 微信「选择头像」按钮回调：拿到临时路径后先裁剪再上传。 */
+const wxCropperRef = ref<ImgCropperPopupInstance | null>(null)
+
+async function onChooseWxAvatar(event: { detail: { avatarUrl?: string } }) {
+  const path = event.detail?.avatarUrl
+  if (!path || savingAvatar.value)
+    return
+  try {
+    // 1:1 裁剪 + wd-img-cropper 内置 jpg 压缩（quality=0.9, export-scale=2, ~2000px 输出）
+    const cropped = await wxCropperRef.value?.open(path, '1:1')
+    if (!cropped)
+      return
+    const { path: croppedPath } = await readCroppedImage(cropped)
+    if (!croppedPath)
+      return
+    await doSaveWxAvatar(croppedPath)
+  }
+  catch (err) {
+    uni.showToast({
+      title: err instanceof Error ? err.message : '头像处理失败',
+      icon: 'none',
+    })
+  }
+}
+
+async function doSaveWxAvatar(filePath: string) {
+  savingAvatar.value = true
+  uni.showLoading({ title: '保存中', mask: true })
+  try {
+    await auth.updateAvatar(filePath)
+    uni.showToast({ title: '头像已更新', icon: 'success' })
+  }
+  catch {
+    // 错误提示已由响应拦截器统一弹出
+  }
+  finally {
+    savingAvatar.value = false
+    uni.hideLoading()
+  }
+}
+// #endif
 
 // —— 昵称 ——
-function editName() {
-  uni.showModal({
+const dialog = useDialog()
+
+async function editName() {
+  const result = await dialog.prompt({
     title: '修改昵称',
-    editable: true,
-    placeholderText: '请输入昵称（1-20 字）',
-    content: auth.user?.name ?? '',
-    success: (res) => {
-      if (!res.confirm)
-        return
-      const name = (res.content ?? '').trim()
+    inputValue: auth.user?.name ?? '',
+    inputProps: {
+      maxlength: 20,
+      placeholder: '请输入昵称（1-20 字）',
+      showWordLimit: false,
+      clearable: true,
+      type: 'nickname',
+    },
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    showCancelButton: true,
+    closeOnClickModal: true,
+    beforeConfirm: (rawValue) => {
+      const name = String(rawValue ?? '').trim()
       if (!name) {
         uni.showToast({ title: '昵称不能为空', icon: 'none' })
-        return
+        return false
       }
       if (name.length > 20) {
         uni.showToast({ title: '昵称不能超过 20 字', icon: 'none' })
-        return
+        return false
       }
-      if (name === auth.user?.name)
-        return
-      void doUpdateName(name)
+      if (name === auth.user?.name) {
+        // 静默拒绝，不弹 toast
+        return false
+      }
+      return true
     },
   })
+
+  if (result.action !== 'confirm')
+    return
+  const name = String(result.value ?? '').trim()
+  if (!name)
+    return
+  void doUpdateName(name)
 }
 
 async function doUpdateName(name: string) {
@@ -202,6 +275,24 @@ async function handleConfirmPhone() {
   <view class="min-h-screen bg-page px-3 pt-3">
     <block v-if="auth.user">
       <!-- 头像 -->
+      <!-- #ifdef MP-WEIXIN -->
+      <!-- 微信原生头像选择：拿到临时路径后先 1:1 裁剪压缩，再上传后端 -->
+      <button
+        class="avatar-btn flex items-center rounded-3 bg-card px-4 py-4 shadow-sm"
+        hover-class="bg-hover"
+        open-type="chooseAvatar"
+        @chooseavatar="onChooseWxAvatar"
+      >
+        <text class="text-4 text-sub">头像</text>
+        <image
+          :src="avatarUrl"
+          class="ml-auto h-14 w-14 rounded-full bg-hover"
+        />
+        <view class="i-carbon-chevron-right ml-2 text-4 text-muted" />
+      </button>
+      <img-cropper-popup ref="wxCropperRef" />
+      <!-- #endif -->
+      <!-- #ifndef MP-WEIXIN -->
       <view
         class="flex items-center rounded-3 bg-card px-4 py-4 shadow-sm"
         hover-class="bg-hover"
@@ -223,6 +314,7 @@ async function handleConfirmPhone() {
         crop-aspect="1:1"
         @change="onAvatarChange"
       />
+      <!-- #endif -->
 
       <!-- 基础资料 -->
       <view class="mt-3 overflow-hidden rounded-3 bg-card shadow-sm">
@@ -322,3 +414,21 @@ async function handleConfirmPhone() {
     </block>
   </view>
 </template>
+
+<style scoped>
+/* #ifdef MP-WEIXIN */
+/* 清除 button 默认样式，使「选择头像」按钮与普通资料行外观一致 */
+.avatar-btn {
+  width: 100%;
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+  border: none;
+}
+
+.avatar-btn::after {
+  border: none;
+}
+/* #endif */
+</style>

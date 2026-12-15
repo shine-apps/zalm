@@ -132,6 +132,9 @@ async function onMenuSelect(key: string) {
       side="right"
       @select="onMenuSelect"
     />
+
+    <!-- wot-ui 函数式组件全局实例：同 default 布局，覆盖小程序默认用的 simple-nav -->
+    <wd-dialog root-portal />
   </view>
 </template>
 

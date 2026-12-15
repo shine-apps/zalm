@@ -6,8 +6,8 @@
 .cache
 dist
 
-# 本地磁盘存储的用户上传文件（头像）
-uploads
+# 本地磁盘存储的上传文件（COS 直传后废弃本地存储）
+uploads/
 
 # Node dependencies
 node_modules

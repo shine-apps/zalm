@@ -40,14 +40,14 @@ function handleSelect(item: HeaderMenuItem) {
 
     <!-- 下拉卡片 -->
     <view
-      class="fixed-menu-card fixed z-[1002] w-50 overflow-hidden rounded-3 bg-card pb-4 shadow-lg"
+      class="fixed-menu-card fixed z-[1002] overflow-hidden rounded-3 bg-card pb-4 shadow-lg"
       :class="props.side === 'right' ? 'fixed-menu-card--right right-3' : 'left-3'"
       :style="{ top: `${topOffset + 4}px` }"
     >
       <view
         v-for="(item, index) in menuItems"
         :key="item.key"
-        class="flex items-center justify-end px-4 py-2.5 text-3.5"
+        class="flex items-center justify-start px-4 py-2.5 text-3.5"
         :class="[
           index > 0 ? 'border-t border-line' : '',
           item.danger ? 'text-danger' : 'text-sub',

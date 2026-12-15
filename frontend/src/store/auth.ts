@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import * as authApi from '@/api/auth'
 import * as profileApi from '@/api/profile'
+import { uploadMedia } from '@/utils/upload-media'
 // #ifndef H5
 import { cookieJar } from '@/http/cookie-jar'
 // #endif
@@ -67,10 +68,30 @@ export const useAuthStore = defineStore(
       await fetchMe()
     }
 
-    /** 上传头像文件并写入资料，成功后刷新用户信息。 */
+    /** 上传头像文件到 COS 并写入资料（跨平台同构，走 uploadMedia → PostObject 预签名直传）。 */
     async function updateAvatar(filePath: string): Promise<void> {
-      const url = await profileApi.uploadAvatar(filePath)
-      await profileApi.updateMyProfile({ image: url })
+      // 拿真实文件大小申请凭证（后端超限校验需要）
+      let size = 0
+      // #ifdef MP-WEIXIN
+      size = await new Promise<number>((resolve, reject) => {
+        uni.getFileInfo({
+          filePath,
+          success: res => resolve(res.size),
+          fail: reject,
+        })
+      })
+      // #endif
+      // H5 不调用此函数（H5 走 media-uploader → setAvatar(url)），保守跳过 size 校验
+
+      const row = await uploadMedia({
+        type: 'image',
+        scope: 'avatar',
+        path: filePath,
+        name: `avatar-${Date.now()}.jpg`,
+        size,
+        contentType: 'image/jpeg',
+      })
+      await profileApi.updateMyProfile({ image: row.url })
       await fetchMe()
     }
 
