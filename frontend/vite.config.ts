@@ -182,6 +182,12 @@ export default defineConfig(({ command, mode }) => {
       __VITE_APP_PROXY__: VITE_APP_PROXY_ENABLE,
     },
     css: {
+      preprocessorOptions: {
+        scss: {
+          // Vite 5.2 走 Sass legacy JS API，1.79+ 会刷 legacy-js-api 弃用警告；静默而非升级（5.4+ 才支持 api: 'modern-compiler'）
+          silenceDeprecations: ['legacy-js-api'],
+        },
+      },
       postcss: {
         plugins: [
           // autoprefixer({
