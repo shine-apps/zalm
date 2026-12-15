@@ -136,7 +136,6 @@ export interface ManualPointsPayload {
   activityId?: string
   donationKind?: DonationKind
   note?: string
-  createdAt?: string
 }
 
 /** 全量积分流水（分页 + 类别/来源/关键词筛选）。 */

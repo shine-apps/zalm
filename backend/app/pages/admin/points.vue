@@ -114,8 +114,7 @@ const form = ref({
   points: 0,
   activityId: '',
   donationKind: 'money' as 'money' | 'goods',
-  note: '',
-  createdAt: ''
+  note: ''
 })
 const userKeyword = ref('')
 const userResults = ref<UserOption[]>([])
@@ -133,8 +132,7 @@ function openCreate() {
     points: 0,
     activityId: '',
     donationKind: 'money',
-    note: '',
-    createdAt: ''
+    note: ''
   }
   selectedUser.value = null
   selectedActivity.value = null
@@ -229,8 +227,7 @@ async function submitForm() {
         ...(form.value.category === 'activity'
           ? { activityId: form.value.activityId }
           : { donationKind: form.value.donationKind }),
-        ...(form.value.note.trim() ? { note: form.value.note.trim() } : {}),
-        ...(form.value.createdAt ? { createdAt: new Date(form.value.createdAt).toISOString() } : {})
+        ...(form.value.note.trim() ? { note: form.value.note.trim() } : {})
       }
     })
     toast.add({ title: '录入成功', color: 'success' })
@@ -592,13 +589,6 @@ onMounted(load)
               v-model="form.note"
               :rows="2"
               maxlength="200"
-              class="w-full"
-            />
-          </UFormField>
-          <UFormField label="录入时间（留空为当前时间，可补录历史）">
-            <UInput
-              v-model="form.createdAt"
-              type="datetime-local"
               class="w-full"
             />
           </UFormField>

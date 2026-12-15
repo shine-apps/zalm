@@ -61,17 +61,6 @@ describe('manualPointsBodySchema', () => {
       manualPointsBodySchema.safeParse({ ...goodUser, category: 'activity', points: 10000 }).success
     ).toBe(false)
   })
-
-  it('parses createdAt ISO string to Date', () => {
-    const parsed = manualPointsBodySchema.parse({
-      category: 'donation',
-      userId: goodUser.userId,
-      points: 5,
-      donationKind: 'goods',
-      createdAt: '2026-09-01T10:00:00+08:00'
-    })
-    expect(parsed.createdAt).toBeInstanceOf(Date)
-  })
 })
 
 describe('other points schemas', () => {

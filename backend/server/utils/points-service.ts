@@ -78,8 +78,7 @@ export async function awardManualPoints(
         activityId: body.category === 'activity' ? body.activityId! : null,
         donationKind: body.category === 'donation' ? body.donationKind! : null,
         note: body.note,
-        createdBy: operatorId,
-        createdAt: body.createdAt
+        createdBy: operatorId
       },
       tx
     )

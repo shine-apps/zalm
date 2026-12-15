@@ -2,16 +2,6 @@ import { z } from 'zod'
 import { DONATION_KINDS, POINTS_CATEGORIES, POINTS_SOURCES } from '../database/schema'
 import { pageQuerySchema } from '../utils/pagination'
 
-/** ISO 字符串 → Date（非法值在 transform 阶段发 issue）。 */
-const isoDate = z.string().trim().min(1).transform((value, ctx) => {
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: '时间格式不正确' })
-    return z.NEVER
-  }
-  return d
-})
-
 /** 手工录入积分：必须为正整数 1..9999（0 分录入无意义，活动签到 0 分不写流水）。 */
 export const manualPointsBodySchema = z
   .object({
@@ -21,8 +11,7 @@ export const manualPointsBodySchema = z
     points: z.number().int().min(1).max(9999),
     activityId: z.string().uuid().optional(),
     donationKind: z.enum(DONATION_KINDS).optional(),
-    note: z.string().trim().max(200).default(''),
-    createdAt: isoDate.optional()
+    note: z.string().trim().max(200).default('')
   })
   .strict()
   .superRefine((data, ctx) => {

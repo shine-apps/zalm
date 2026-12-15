@@ -134,8 +134,6 @@ const form = ref({
   donationKind: 'money' as 'money' | 'goods',
   note: '',
 })
-const createdAtTs = ref(Date.now())
-const datePickerShow = ref(false)
 
 const userKeyword = ref('')
 const userResults = ref<AdminUserOption[]>([])
@@ -224,7 +222,6 @@ function openCreate() {
   userResults.value = []
   activityKeyword.value = ''
   activityResults.value = []
-  createdAtTs.value = Date.now()
   createShow.value = true
 }
 
@@ -258,7 +255,6 @@ async function submitCreate() {
         ? { activityId: form.value.activityId }
         : { donationKind: form.value.donationKind }),
       ...(form.value.note.trim() ? { note: form.value.note.trim() } : {}),
-      createdAt: new Date(createdAtTs.value).toISOString(),
     }
     await createManualPoints(payload)
     uni.showToast({ title: '录入成功', icon: 'success' })
@@ -468,13 +464,6 @@ async function submitReverse() {
               <wd-textarea v-model="form.note" auto-height :maxlength="200" show-word-limit />
             </view>
           </view>
-
-          <view class="mt-3 flex items-center py-1" @click="datePickerShow = true">
-            <text class="flex-1 text-3.5 text-muted">录入时间</text>
-            <text class="text-4 text-ink">{{ formatTime(new Date(createdAtTs).toISOString()) }}</text>
-            <view class="i-carbon-chevron-right ml-2 text-4 text-muted" />
-          </view>
-          <view class="h-3" />
         </view>
         <view class="flex gap-3 border-t border-line px-4 py-3">
           <button class="h-10 flex-1 border border-line rounded-2 bg-card text-4 text-sub" @click="createShow = false">
@@ -516,8 +505,6 @@ async function submitReverse() {
         </view>
       </view>
     </wd-popup>
-
-    <wd-datetime-picker v-model="createdAtTs" v-model:visible="datePickerShow" type="datetime" title="录入时间" />
   </view>
 </template>
 
