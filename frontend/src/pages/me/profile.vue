@@ -412,6 +412,10 @@ async function handleConfirmPhone() {
         </view>
       </view>
     </block>
+
+    <!-- wot-dialog 本地挂载：页面 setup 里的 useDialog() 先 provide，
+         模板里的子组件 <wd-dialog /> 后 inject，时序天然匹配，不需要全局布局层挂。 -->
+    <wd-dialog />
   </view>
 </template>
 

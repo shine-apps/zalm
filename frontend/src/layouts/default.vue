@@ -179,10 +179,6 @@ async function onMenuSelect(key: string) {
       :menu-items="menuItems"
       @select="onMenuSelect"
     />
-
-    <!-- wot-ui 函数式组件全局实例：useDialog() 等 composable 依赖 provide/inject，
-         必须在组件树里挂载一次实际 DOM 组件才能显示。root-portal 保证浮层挂到页面根节点，不受布局层级影响。 -->
-    <wd-dialog root-portal />
   </view>
 </template>
 
